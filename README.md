@@ -15,11 +15,12 @@
 
 ## 3. Bài giảng
 
-Lecture 08 – Distributed Gossip & Quorum KV Store Simulator.
+Lecture 08 – Consistency Protocols, Replica Management & Quorum Systems.
 
-## 4. Chương sách
+## 4. Chương sách và phần/slide liên quan
 
-PDF đề bài giữa kỳ không ghi số chương sách cụ thể cho từng lab (chỉ ghi Lecture 08). Tài liệu tham khảo: Tanenbaum & van Steen – _Distributed Systems_, phần về Replication / Consistency and Replication (Gifford quorums, anti-entropy gossip).
+- **Sách:** Tanenbaum & van Steen – **Chương 7** (Mục 7.4–7.5: Consistency Protocols & Replica Management).
+- **Phần / Slide liên quan:** Module 2 (Slides 09–16: Epidemic/Gossip), Module 3 (Slides 17–24: Primary/Quorum) và Module 5 (Slides 33–40: Lab).
 
 ## 5. Chủ đề kiến thức
 
