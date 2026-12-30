@@ -1,0 +1,129 @@
+==============================================================================
+  LAB 08 - DISTRIBUTED GOSSIP & QUORUM SIMULATOR (SOCKETS + PERIODIC GOSSIP)
+==============================================================================
+Architecture: 5 replica TCP servers S1..S5 on ports 8101..8105
+Periodic Push-Pull gossip thread on every replica, interval=2.0s
+Store record: {key -> {val, version_number, is_tombstone}}
+Gifford Quorum: N=5, NW=3, NR=3 (NR+NW=6>5, 2*NW=6>5)
+
+[S1] Replica server listening on 127.0.0.1:8101 | peers=5 | periodic gossip every 2.0s
+REPLICA_READY 1 8101
+[S2] Replica server listening on 127.0.0.1:8102 | peers=5 | periodic gossip every 2.0s
+REPLICA_READY 2 8102
+[S3] Replica server listening on 127.0.0.1:8103 | peers=5 | periodic gossip every 2.0s
+[S4] Replica server listening on 127.0.0.1:8104 | peers=5 | periodic gossip every 2.0s
+REPLICA_READY 3 8103
+REPLICA_READY 4 8104
+[S5] Replica server listening on 127.0.0.1:8105 | peers=5 | periodic gossip every 2.0s
+REPLICA_READY 5 8105
+[DEMO] 5 replica TCP servers started as 5 separate processes
+
+
+==============================================================================
+  SCENARIO 1: GIFFORD QUORUM WRITE NW=3 (S1,S2,S3) -> S4,S5 STALE
+==============================================================================
+[CLIENT] Write key='user1' val='Bob' (NW=3) -> nodes [1, 2, 3]
+[S1] WRITE key='user1' ver=1 -> ACK
+[S2] WRITE key='user1' ver=1 -> ACK
+[S3] WRITE key='user1' ver=1 -> ACK
+[S1] Write ACK Ver 1 | [S2] Write ACK Ver 1 | [S3] Write ACK Ver 1
+[SYSTEM] Write Committed (NW=3). S4 and S5 are stale (Ver 0).
+[DEMO] Immediately after commit: S4 record=None | S5 record=None
+
+==============================================================================
+  SCENARIO 2: PERIODIC PUSH-PULL ANTI-ENTROPY CONVERGENCE (AUTOMATIC)
+==============================================================================
+[DEMO] No manual trigger sent. Waiting for periodic gossip threads to converge...
+[S1] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8105
+[S5] GOSSIP [S1 <-> S5] push-pull digest exchange | sent=0 requested=1
+[S5] Memory State Updated -> key='user1' val='Bob' (Ver 1) from S1
+[S2] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8103
+[S3] GOSSIP [S2 <-> S3] push-pull digest exchange | sent=0 requested=0
+[S3] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8102
+[S4] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8101
+[S2] GOSSIP [S3 <-> S2] push-pull digest exchange | sent=0 requested=0
+[S5] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8101
+[S1] GOSSIP [S5 <-> S1] push-pull digest exchange | sent=0 requested=0
+[S1] GOSSIP [S4 <-> S1] push-pull digest exchange | sent=1 requested=0
+[S4] Memory State Updated -> key='user1' val='Bob' (Ver 1) from S1
+[DEMO] Cluster converged automatically: True
+[DEMO]   S1: key='user1' val=Bob version=1 tombstone=False
+[DEMO]   S2: key='user1' val=Bob version=1 tombstone=False
+[DEMO]   S3: key='user1' val=Bob version=1 tombstone=False
+[DEMO]   S4: key='user1' val=Bob version=1 tombstone=False
+[DEMO]   S5: key='user1' val=Bob version=1 tombstone=False
+
+==============================================================================
+  SCENARIO 3: QUORUM READ NR=3 FROM MIXED FRESH/STALE NODES
+==============================================================================
+[CLIENT] Reading key='user1' from Quorum (NR=3) nodes: [S3, S4, S5]...
+[SYSTEM] Quorum Read Resolved -> key='user1' val='Bob' (Ver 1)
+
+==============================================================================
+  SCENARIO 4: TOMBSTONE DELETE (VER 2) & AUTOMATIC CONVERGENCE
+==============================================================================
+[CLIENT] Delete key='user1' -> Written as Tombstone (Ver 2) -> nodes [1, 2, 3]
+[S1] DELETE(tombstone) key='user1' ver=2 -> ACK
+[S2] DELETE(tombstone) key='user1' ver=2 -> ACK
+[S3] DELETE(tombstone) key='user1' ver=2 -> ACK
+[DEMO] Waiting for periodic gossip to propagate Tombstone (Ver 2) to all replicas...
+[S1] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8103
+[S3] GOSSIP [S1 <-> S3] push-pull digest exchange | sent=0 requested=0
+[S2] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8103
+[S3] GOSSIP [S2 <-> S3] push-pull digest exchange | sent=0 requested=0
+[S3] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8102
+[S5] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8102
+[S2] GOSSIP [S5 <-> S2] push-pull digest exchange | sent=1 requested=0
+[S2] GOSSIP [S3 <-> S2] push-pull digest exchange | sent=0 requested=0
+[S5] Memory State Updated -> key='user1' [TOMBSTONE] (Ver 2) from S2
+[S4] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8102
+[S2] GOSSIP [S4 <-> S2] push-pull digest exchange | sent=1 requested=0
+[S4] Memory State Updated -> key='user1' [TOMBSTONE] (Ver 2) from S2
+[DEMO] Cluster converged on tombstone: True
+[DEMO]   S1: key='user1' val=None version=2 tombstone=True
+[DEMO]   S2: key='user1' val=None version=2 tombstone=True
+[DEMO]   S3: key='user1' val=None version=2 tombstone=True
+[DEMO]   S4: key='user1' val=None version=2 tombstone=True
+[DEMO]   S5: key='user1' val=None version=2 tombstone=True
+[CLIENT] Reading key='user1' from Quorum (NR=3) nodes: [S1, S4, S5]...
+[SYSTEM] Key 'user1' not found or is Tombstone (Deleted).
+[DEMO] Quorum read after delete -> val=None (None means deleted) version=2
+
+==============================================================================
+  SCENARIO 5: NO RESURRECTION - OLD DATA V1 CANNOT OVERWRITE TOMBSTONE V2
+==============================================================================
+[S4] WRITE key='user1' ver=1 -> NACK
+[DEMO] Inject stale write Ver 1 to S4 -> accepted=False | S4 still version=2 tombstone=True
+
+==============================================================================
+  SCENARIO 6: FINAL CLUSTER MEMORY STATE & GOSSIP CONVERGENCE CHECK
+==============================================================================
+[CLIENT] Write key='user2' val='Alice' (NW=3) -> nodes [2, 3, 4]
+[S2] WRITE key='user2' ver=1 -> ACK
+[S3] WRITE key='user2' ver=1 -> ACK
+[S4] WRITE key='user2' ver=1 -> ACK
+[S2] Write ACK Ver 1 | [S3] Write ACK Ver 1 | [S4] Write ACK Ver 1
+[SYSTEM] Write Committed (NW=3). S1 and S5 are stale (Ver 0).
+[S1] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8103
+[S3] GOSSIP [S1 <-> S3] push-pull digest exchange | sent=1 requested=0
+[S1] Memory State Updated -> key='user2' val='Alice' (Ver 1) from S3
+[S2] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8105
+[S5] GOSSIP [S2 <-> S5] push-pull digest exchange | sent=0 requested=1
+[S5] Memory State Updated -> key='user2' val='Alice' (Ver 1) from S2
+[S3] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8104
+[S5] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8101
+[S4] GOSSIP [S3 <-> S4] push-pull digest exchange | sent=0 requested=0
+[S1] GOSSIP [S5 <-> S1] push-pull digest exchange | sent=0 requested=0
+[S4] GOSSIP initiates Push-Pull Anti-Entropy with 127.0.0.1:8105
+[S5] GOSSIP [S4 <-> S5] push-pull digest exchange | sent=0 requested=0
+[DEMO] All 5 replicas converged on keys user1,user2: True
+[DEMO]   S1 store={'user1': 'TOMBSTONE(v2)', 'user2': 'Alice(v1)'}
+[DEMO]   S2 store={'user1': 'TOMBSTONE(v2)', 'user2': 'Alice(v1)'}
+[DEMO]   S3 store={'user1': 'TOMBSTONE(v2)', 'user2': 'Alice(v1)'}
+[DEMO]   S4 store={'user1': 'TOMBSTONE(v2)', 'user2': 'Alice(v1)'}
+[DEMO]   S5 store={'user1': 'TOMBSTONE(v2)', 'user2': 'Alice(v1)'}
+
+==============================================================================
+  DEMO COMPLETE: socket replicas, Gifford quorum, periodic push-pull gossip,
+  tombstone delete and anti-resurrection all verified.
+==============================================================================
