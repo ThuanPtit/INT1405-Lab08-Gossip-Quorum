@@ -114,3 +114,24 @@ python replica_server.py --id 1 --port 8101 --peers 127.0.0.1:8102,127.0.0.1:810
 | `OSError: [WinError 10048]` port 8101–8105 bận | Đóng tiến trình cũ (`replica_server.py`) hoặc chờ vài giây chạy lại                 |
 | Demo chờ lâu hơn dự kiến                       | Bình thường: gossip chạy mỗi 2 giây, hội tụ cần 1–3 chu kỳ (tối đa 15 giây timeout) |
 | Console lỗi font tiếng Việt                    | `chcp 65001`                                                                        |
+
+## 11. Kết quả thực thi và ảnh chụp màn hình
+
+Chương trình đã chạy thật trên máy (Python 3.11, Windows 11), ảnh chụp nằm trong `screenshots/`:
+
+| Ảnh | Chạy lệnh gì | Kết quả thấy trong ảnh | File sinh ra |
+| --- | --- | --- | --- |
+| `screenshots/demoLab8.png` | `python run_demo.py` (terminal trong VS Code) | **SCENARIO 5: NO RESURRECTION** — `[DEMO] Inject stale write Ver 1 to S4 -> accepted=False | S4 still version=2 tombstone=True`; **SCENARIO 6: FINAL CLUSTER MEMORY STATE & GOSSIP CONVERGENCE CHECK** — các dòng `[S2]..[S5] GOSSIP Push-Pull ...`, `[S5] Memory State Updated -> key='user2' val='Alice' (Ver 1) from S4`; cuối cùng **`[DEMO] All 5 replicas converged on keys user1,user2: True`** và **`DEMO COMPLETE: socket replicas, Gifford quorum, periodic push-pull gossip, tombstone delete and anti-resurrection all verified.`** | `trace_output.log` (log console của lần chạy — lưu bằng `python run_demo.py | Tee-Object trace_output.log`) |
+
+- 5 replica chạy như 5 tiến trình riêng (port 8101–8105), gossip 2 giây/lần; không sinh file dữ liệu khác ngoài `trace_output.log`.
+
+## 12. Dữ liệu mẫu, file sinh ra và kết quả kiểm tra
+
+Đã chạy lại khi hoàn thiện: `python test_quorum_gossip.py` → **Ran 5 tests — OK**. `python run_demo.py` đã chạy trước đó → `All 5 replicas converged on keys user1,user2: True` (log `trace_output.log`, ảnh `screenshots/demoLab8.png`).
+
+| File | Dữ liệu mẫu | Sinh ra khi chạy | Có trên GitHub |
+| --- | --- | --- | --- |
+| `run_demo.py` | Ghi mẫu các key `user1`, `user2` qua quorum N=5, W=3 (ghi), R=3 (đọc); `user1` bị xoá bằng tombstone (v2), `user2="Alice"` (v1); sau đó cố tình ghi đè bản cũ `user1` (v1) vào S4 để thử chống "resurrection" | 5 replica chạy như 5 tiến trình riêng (port 8101–8105, gossip 2s/lần); in console, lưu `trace_output.log` | Có |
+| `test_quorum_gossip.py` | 5 test cho `quorum_system.py` + `replica.py` (nhưng dùng dữ liệu mẫu nội bộ của test) | In console | Có |
+| `quorum_system.py`, `replica.py`, `replica_server.py` | — | — | Có |
+| `trace_output.log`, `DESIGN_REPORT.md` | — | `trace_output.log`: log lần chạy demo thật (lưu bằng `Tee-Object`) | Có |
